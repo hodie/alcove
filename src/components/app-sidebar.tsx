@@ -189,6 +189,30 @@ export function AppSidebar({
 		],
 	);
 
+	// Mark a single post as read (used by scroll-to-read feature)
+	const handleMarkPostAsRead = React.useCallback(
+		(postId: string) => {
+			const existingStatus = allReadStatusesWithUnread.find(
+				(status) => status.postId === postId,
+			);
+			const post = feedPosts.find((p) => p.id === postId);
+
+			if (existingStatus && !existingStatus.isRead) {
+				evolu.update("readStatus", {
+					id: existingStatus.id as any,
+					isRead: 1,
+				});
+			} else if (!existingStatus && post && post.feedId) {
+				evolu.insert("readStatus", {
+					postId: postId,
+					feedId: post.feedId,
+					isRead: 1,
+				});
+			}
+		},
+		[allReadStatusesWithUnread, feedPosts, evolu],
+	);
+
 	// Mark all visible posts as read
 	const handleMarkAllAsRead = React.useCallback(() => {
 		onBulkStatusChange();
@@ -561,6 +585,7 @@ export function AppSidebar({
 								isPostRead={isPostRead}
 								onMarkAllAsRead={handleMarkAllAsRead}
 								onMarkAllAsUnread={handleMarkAllAsUnread}
+								onMarkPostAsRead={handleMarkPostAsRead}
 								onDeleteFeed={handleDeleteFeed}
 								onDeleteCategory={handleDeleteCategory}
 								onChangeCategory={handleChangeCategory}
@@ -602,6 +627,7 @@ export function AppSidebar({
 				isPostRead={isPostRead}
 				onMarkAllAsRead={handleMarkAllAsRead}
 				onMarkAllAsUnread={handleMarkAllAsUnread}
+				onMarkPostAsRead={handleMarkPostAsRead}
 				onDeleteFeed={handleDeleteFeed}
 				onDeleteCategory={handleDeleteCategory}
 				onChangeCategory={handleChangeCategory}

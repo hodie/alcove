@@ -1,3 +1,4 @@
+import { useState, useEffect, useRef, useCallback } from "react";
 import {
 	MoreVertical,
 	Check,
@@ -11,9 +12,11 @@ import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
+	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 
 interface Post {
 	id: string;
@@ -36,6 +39,7 @@ interface PostsListProps {
 	isPostRead: (postId: string) => boolean;
 	onMarkAllAsRead: () => void;
 	onMarkAllAsUnread: () => void;
+	onMarkPostAsRead?: (postId: string) => void;
 	onDeleteFeed?: () => void;
 	onDeleteCategory?: () => void;
 	onChangeCategory?: () => void;
@@ -43,6 +47,8 @@ interface PostsListProps {
 	selectedFeedCategory?: string | null;
 	className?: string;
 }
+
+const MARK_READ_ON_SCROLL_KEY = "alcove_markReadOnScroll";
 
 export function PostsList({
 	posts,
@@ -54,6 +60,7 @@ export function PostsList({
 	isPostRead,
 	onMarkAllAsRead,
 	onMarkAllAsUnread,
+	onMarkPostAsRead,
 	onDeleteFeed,
 	onDeleteCategory,
 	onChangeCategory,
@@ -61,6 +68,59 @@ export function PostsList({
 	selectedFeedCategory,
 	className = "",
 }: PostsListProps) {
+	const [markReadOnScroll, setMarkReadOnScroll] = useState(() => {
+		return localStorage.getItem(MARK_READ_ON_SCROLL_KEY) === "true";
+	});
+	const scrollContainerRef = useRef<HTMLDivElement>(null);
+	const postRefsMap = useRef<Map<string, HTMLButtonElement>>(new Map());
+
+	const handleToggleMarkReadOnScroll = useCallback((checked: boolean) => {
+		setMarkReadOnScroll(checked);
+		localStorage.setItem(MARK_READ_ON_SCROLL_KEY, String(checked));
+	}, []);
+
+	// IntersectionObserver to mark posts as read when scrolled past
+	useEffect(() => {
+		if (!markReadOnScroll || !onMarkPostAsRead || !scrollContainerRef.current)
+			return;
+
+		const observer = new IntersectionObserver(
+			(entries) => {
+				for (const entry of entries) {
+					// Only mark as read when the post exits the top of the scroll container
+					if (!entry.isIntersecting && entry.boundingClientRect.top < 0) {
+						const postId = (entry.target as HTMLElement).dataset.postId;
+						if (postId) {
+							onMarkPostAsRead(postId);
+						}
+					}
+				}
+			},
+			{
+				root: scrollContainerRef.current,
+				threshold: 0,
+			},
+		);
+
+		// Observe all current post elements
+		for (const el of postRefsMap.current.values()) {
+			observer.observe(el);
+		}
+
+		return () => observer.disconnect();
+	}, [markReadOnScroll, onMarkPostAsRead, posts]);
+
+	const setPostRef = useCallback(
+		(postId: string) => (el: HTMLButtonElement | null) => {
+			if (el) {
+				postRefsMap.current.set(postId, el);
+			} else {
+				postRefsMap.current.delete(postId);
+			}
+		},
+		[],
+	);
+
 	return (
 		<div className={`flex h-screen flex-col border-r ${className}`}>
 			<div className="gap-2 border-b p-3 flex flex-col">
@@ -87,13 +147,27 @@ export function PostsList({
 									<X className="h-4 w-4 mr-2" />
 									Mark all as unread
 								</DropdownMenuItem>
+								<DropdownMenuSeparator />
+								<div
+									className="flex items-center justify-between px-2 py-1.5 text-sm"
+									onClick={(e) => e.preventDefault()}
+								>
+									<span>Mark read on scroll</span>
+									<Switch
+										checked={markReadOnScroll}
+										onCheckedChange={handleToggleMarkReadOnScroll}
+									/>
+								</div>
 								{selectedFeedId &&
 									selectedFeedId !== "unread" &&
 									onChangeCategory && (
-										<DropdownMenuItem onClick={onChangeCategory}>
-											<FolderEdit className="h-4 w-4 mr-2" />
-											Change category
-										</DropdownMenuItem>
+										<>
+											<DropdownMenuSeparator />
+											<DropdownMenuItem onClick={onChangeCategory}>
+												<FolderEdit className="h-4 w-4 mr-2" />
+												Change category
+											</DropdownMenuItem>
+										</>
 									)}
 								{selectedFeedId &&
 									selectedFeedId !== "unread" &&
@@ -126,7 +200,7 @@ export function PostsList({
 					className="h-8"
 				/>
 			</div>
-			<div className="flex-1 overflow-y-auto">
+			<div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
 				{posts.length === 0 ? (
 					<div className="p-4 text-center text-sm text-muted-foreground">
 						No posts found
@@ -138,6 +212,8 @@ export function PostsList({
 							<button
 								type="button"
 								key={post.id}
+								ref={setPostRef(post.id)}
+								data-post-id={post.id}
 								onClick={() => onPostSelect(post.id)}
 								className={`hover:bg-sidebar-accent flex items-start gap-2 border-b px-3 py-3 text-sm text-left w-full last:border-b-0 transition-colors ${
 									selectedPostId === post.id ? "bg-sidebar-accent" : ""
